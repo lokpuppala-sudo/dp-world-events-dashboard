@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DP World — Live Events Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'SF Mono', 'Courier New', monospace;
+    background: #0a0e1a;
+    color: #e0e6f0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #0d1220;
+    border-bottom: 2px solid #1e3a5f;
+    padding: 8px 20px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 14px; }
+  .logo { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #00aaff; text-transform: uppercase; }
+  .live-badge {
+    background: #e8002d;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 3px 8px;
+    border-radius: 2px;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.55} }
+  .clock { font-size: 12px; color: #7a9ab8; letter-spacing: 1px; }
+  .topbar-right { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-btn {
+    background: transparent;
+    border: 1px solid #1e3a5f;
+    color: #7a9ab8;
+    font-size: 10px;
+    letter-spacing: 1px;
+    padding: 4px 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all .2s;
+    font-family: inherit;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    background: #00aaff22;
+    border-color: #00aaff;
+    color: #00aaff;
+  }
+
+  /* ── TICKER ── */
+  .ticker-wrap {
+    background: #0d1220;
+    border-bottom: 1px solid #1a2a3f;
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 5px 0;
+  }
+  .ticker-inner {
+    display: inline-block;
+    animation: ticker 60s linear infinite;
+  }
+  .ticker-inner:hover { animation-play-state: paused; }
+  @keyframes ticker { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+  .ticker-item {
+    display: inline-block;
+    margin: 0 28px;
+    font-size: 11px;
+    color: #9bb8d0;
+  }
+  .ticker-dot { color: #00aaff; margin-right: 6px; }
+  .ticker-live { color: #00ff88; font-weight: 700; }
+  .ticker-upcoming { color: #ffa500; }
+  .ticker-ended { color: #888; }
+
+  /* ── MAIN GRID ── */
+  .main { padding: 14px 18px; }
+
+  /* ── KPI ROW ── */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi-card {
+    background: #0d1220;
+    border: 1px solid #1a2a3f;
+    border-top: 2px solid var(--accent, #1e3a5f);
+    padding: 12px 14px;
+    border-radius: 3px;
+  }
+  .kpi-label { font-size: 9px; letter-spacing: 1.5px; color: #5a7a98; text-transform: uppercase; margin-bottom: 4px; }
+  .kpi-value { font-size: 26px; font-weight: 700; color: var(--accent, #e0e6f0); line-height: 1; }
+  .kpi-sub { font-size: 10px; color: #5a7a98; margin-top: 3px; }
+
+  /* ── PANELS ── */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 12px;
+  }
+
+  /* ── PANEL ── */
+  .panel {
+    background: #0d1220;
+    border: 1px solid #1a2a3f;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid #1a2a3f;
+    background: #0b1018;
+  }
+  .panel-title { font-size: 10px; letter-spacing: 2px; color: #7a9ab8; text-transform: uppercase; font-weight: 700; }
+  .panel-count { font-size: 10px; color: #00aaff; background: #00aaff18; padding: 2px 8px; border-radius: 2px; }
+
+  /* ── EVENT ROW ── */
+  .event-row {
+    padding: 12px 14px;
+    border-bottom: 1px solid #111b2a;
+    cursor: pointer;
+    transition: background .15s;
+    position: relative;
+  }
+  .event-row:hover { background: #0f1928; }
+  .event-row.selected { background: #0f1e30; border-left: 2px solid #00aaff; }
+  .event-row-top { display: flex; align-items: flex-start; gap: 10px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    margin-top: 4px; flex-shrink: 0;
+    background: var(--dot-color, #888);
+  }
+  .status-dot.live { background: #00ff88; box-shadow: 0 0 6px #00ff8888; animation: pulse 1.2s infinite; }
+  .status-dot.upcoming { background: #ffa500; }
+  .status-dot.recent { background: #5588aa; }
+  .event-title {
+    font-size: 12px;
+    color: #d0dce8;
+    line-height: 1.35;
+    flex: 1;
+  }
+  .event-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 5px;
+    padding-left: 18px;
+    flex-wrap: wrap;
+  }
+  .tag {
+    font-size: 9px;
+    padding: 2px 7px;
+    border-radius: 2px;
+    letter-spacing: .5px;
+    font-weight: 700;
+  }
+  .tag-cat { background: #1a2a3f; color: #7ab8e8; }
+  .tag-region { background: #1a2a1a; color: #88cc88; }
+  .tag-status-live { background: #003322; color: #00ff88; }
+  .tag-status-upcoming { background: #332200; color: #ffaa44; }
+  .tag-status-recent { background: #1a1a2a; color: #8888cc; }
+  .event-dates {
+    font-size: 10px;
+    color: #5a7a98;
+    margin-left: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .progress-bar-wrap { margin-top: 7px; padding-left: 18px; }
+  .progress-bar-bg { height: 3px; background: #1a2a3f; border-radius: 2px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #00aaff, #00ff88); border-radius: 2px; transition: width .5s; }
+  .progress-label { font-size: 9px; color: #4a6a88; margin-top: 2px; display: flex; justify-content: space-between; }
+
+  /* ── SIDE PANEL ── */
+  .side-stack { display: flex; flex-direction: column; gap: 12px; }
+
+  /* ── DETAIL CARD ── */
+  .detail-card { background: #0d1220; border: 1px solid #1a2a3f; border-radius: 3px; overflow: hidden; }
+  .detail-header { padding: 10px 14px; background: #0b1018; border-bottom: 1px solid #1a2a3f; }
+  .detail-title { font-size: 10px; letter-spacing: 2px; color: #7a9ab8; text-transform: uppercase; font-weight: 700; }
+  .detail-body { padding: 14px; }
+  .detail-event-name { font-size: 12px; color: #d0dce8; line-height: 1.4; margin-bottom: 10px; }
+  .detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 5px 0;
+    border-bottom: 1px solid #0f1928;
+  }
+  .detail-key { font-size: 9px; color: #4a6a88; letter-spacing: .5px; text-transform: uppercase; }
+  .detail-val { font-size: 10px; color: #9bb8d0; text-align: right; max-width: 60%; }
+  .detail-summary { font-size: 10px; color: #6a8aa8; line-height: 1.5; margin-top: 8px; }
+
+  /* ── CATEGORY BREAKDOWN ── */
+  .cat-row { display: flex; align-items: center; gap: 8px; padding: 5px 14px; }
+  .cat-name { font-size: 10px; color: #7a9ab8; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat-bar-bg { width: 80px; height: 4px; background: #1a2a3f; border-radius: 2px; flex-shrink: 0; }
+  .cat-bar-fill { height: 100%; border-radius: 2px; background: #00aaff; }
+  .cat-count { font-size: 10px; color: #4a6a88; width: 22px; text-align: right; flex-shrink: 0; }
+
+  /* ── TABS ── */
+  .tab-row { display: flex; border-bottom: 1px solid #1a2a3f; }
+  .tab {
+    padding: 7px 14px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #4a6a88;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all .15s;
+    font-family: inherit;
+    background: none;
+    border-top: none; border-left: none; border-right: none;
+  }
+  .tab:hover { color: #9bb8d0; }
+  .tab.active { color: #00aaff; border-bottom-color: #00aaff; }
+
+  .panel-content { max-height: 460px; overflow-y: auto; }
+  .panel-content::-webkit-scrollbar { width: 4px; }
+  .panel-content::-webkit-scrollbar-track { background: #0a0e1a; }
+  .panel-content::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 2px; }
+
+  .empty-state { padding: 24px; text-align: center; color: #3a5a78; font-size: 11px; }
+  .no-select { padding: 30px 14px; text-align: center; color: #2a4a68; font-size: 11px; line-height: 1.6; }
+
+  .status-chip { font-size: 9px; padding: 2px 8px; border-radius: 10px; font-weight: 700; letter-spacing: .5px; }
+  .chip-live { background: #003322; color: #00ff88; }
+  .chip-confirmed { background: #002233; color: #0099cc; }
+  .chip-completed { background: #111; color: #666; }
+
+  /* ── REFRESH BAR ── */
+  .refresh-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 20px;
+    background: #080c16;
+    border-top: 1px solid #1a2a3f;
+    font-size: 10px;
+    color: #3a5a78;
+  }
+  .refresh-btn {
+    background: #00aaff22;
+    border: 1px solid #00aaff44;
+    color: #00aaff;
+    font-size: 10px;
+    padding: 3px 12px;
+    border-radius: 2px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .2s;
+  }
+  .refresh-btn:hover { background: #00aaff33; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">DP World</div>
+    <div class="live-badge">● LIVE</div>
+    <div class="clock" id="clock">--:-- -- GST</div>
+  </div>
+  <div class="topbar-right">
+    <button class="filter-btn active" onclick="setFilter('all', this)">ALL</button>
+    <button class="filter-btn" onclick="setFilter('Sports - Golf', this)">GOLF</button>
+    <button class="filter-btn" onclick="setFilter('Sports - Cricket', this)">CRICKET</button>
+    <button class="filter-btn" onclick="setFilter('Sports - McLaren', this)">F1</button>
+    <button class="filter-btn" onclick="setFilter('Sports - Yamaha', this)">MOTO</button>
+    <button class="filter-btn" onclick="setFilter('Sports - SailGP', this)">SAILGP</button>
+    <button class="filter-btn" onclick="setFilter('BEPP', this)">BEPP</button>
+    <button class="filter-btn" onclick="setFilter('Internal', this)">INTERNAL</button>
+  </div>
+</div>
+
+<!-- TICKER -->
+<div class="ticker-wrap">
+  <div class="ticker-inner" id="ticker"></div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- KPIs -->
+  <div class="kpi-row">
+    <div class="kpi-card" style="--accent:#00ff88">
+      <div class="kpi-label">Live Now</div>
+      <div class="kpi-value" id="kpi-live">0</div>
+      <div class="kpi-sub">events in progress</div>
+    </div>
+    <div class="kpi-card" style="--accent:#ffa500">
+      <div class="kpi-label">Next 7 Days</div>
+      <div class="kpi-value" id="kpi-7">0</div>
+      <div class="kpi-sub">upcoming events</div>
+    </div>
+    <div class="kpi-card" style="--accent:#00aaff">
+      <div class="kpi-label">Next 30 Days</div>
+      <div class="kpi-value" id="kpi-30">0</div>
+      <div class="kpi-sub">on the horizon</div>
+    </div>
+    <div class="kpi-card" style="--accent:#8888cc">
+      <div class="kpi-label">Just Ended</div>
+      <div class="kpi-value" id="kpi-recent">0</div>
+      <div class="kpi-sub">last 7 days</div>
+    </div>
+    <div class="kpi-card" style="--accent:#cc6688">
+      <div class="kpi-label">Total Visible</div>
+      <div class="kpi-value" id="kpi-total">0</div>
+      <div class="kpi-sub">matching filter</div>
+    </div>
+  </div>
+
+  <!-- PANELS -->
+  <div class="panels">
+    <!-- LEFT: event feed -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Event Feed</span>
+        <span class="panel-count" id="feed-count">0 events</span>
+      </div>
+      <div class="tab-row">
+        <button class="tab active" onclick="setTab('live', this)">● LIVE</button>
+        <button class="tab" onclick="setTab('upcoming7', this)">▲ NEXT 7 DAYS</button>
+        <button class="tab" onclick="setTab('upcoming30', this)">▲ NEXT 30 DAYS</button>
+        <button class="tab" onclick="setTab('recent', this)">◀ JUST ENDED</button>
+      </div>
+      <div class="panel-content" id="event-list"></div>
+    </div>
+
+    <!-- RIGHT: detail + categories -->
+    <div class="side-stack">
+      <div class="detail-card">
+        <div class="detail-header"><div class="detail-title">Event Details</div></div>
+        <div class="detail-body" id="detail-body">
+          <div class="no-select">← Select an event<br>to view details</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Category Breakdown</span>
+          <span class="panel-count" id="cat-scope">all upcoming</span>
+        </div>
+        <div style="padding: 8px 0;" id="cat-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<div class="refresh-bar">
+  <span>Data as of <strong id="data-date" style="color:#5a7a98">—</strong> · Group Partnerships and Events · Airtable</span>
+  <button class="refresh-btn" onclick="location.reload()">↻ Refresh</button>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const DATA = {
+  "generated_at": "2026-06-22",
+  "live": [
+    {
+      "id": "reccqmQmcIyirdiOU",
+      "title": "DP World Africa Townhall - Virtual 2026 - Employee Engagement",
+      "start": "2026-06-22", "end": "2026-06-22",
+      "location": "Virtual",
+      "category": "Regional Internal Events",
+      "status": "IN DELIVERY/LIVE",
+      "region": "Africa", "lead": "Niki",
+      "summary": "DP World Africa Townhall Virtual Events scheduled for the 22nd of June, featuring high-level business briefings led by the CEO and Chairman of DP World Africa. Covers strategic insights, operational milestones, and forward-looking priorities across DP World Africa's portfolio.",
+      "classification": "Internal", "quarter": "Q2/2026",
+      "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0,
+      "leadership": "Yes", "agency": ""
+    },
+    {
+      "id": "recgORv6rIcAePXij",
+      "title": "FIFA World Cup 2026 - Norway vs Senegal - New York/New Jersey USA – Hospitality",
+      "start": "2026-06-22", "end": "2026-06-22",
+      "location": "New York/New Jersey, USA — MetLife Stadium",
+      "category": "Sports - Regional",
+      "status": "IN DELIVERY/LIVE",
+      "region": "AMR", "lead": "DP World Lead",
+      "summary": "DP World hospitality activation at the FIFA World Cup 2026 match between Norway and Senegal at the New York/New Jersey Stadium.",
+      "classification": "Hospitality", "quarter": "Q2/2026",
+      "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0,
+      "leadership": "No", "agency": ""
+    },
+    {
+      "id": "recICC_WT20_ENG",
+      "title": "ICC – ICC Womens T20 World Cup England 2026 – Event Programme",
+      "start": "2026-06-12", "end": "2026-07-05",
+      "location": "Multiple Cities, England, Multiple Stadiums",
+      "category": "Sports - Cricket",
+      "status": "IN DELIVERY/LIVE",
+      "region": "EUR", "lead": "DP World Lead",
+      "summary": "DP World's event programme at the ICC Women's T20 World Cup 2026 across multiple cities in England.",
+      "classification": "Sports Partnership", "quarter": "Q2/2026",
+      "total_tasks": 12, "tasks_completed": 8, "tasks_pending": 4, "delayed_tasks": 1,
+      "leadership": "No", "agency": ""
+    },
+    {
+      "id": "recFLEETWOOD",
+      "title": "Tommy Fleetwood Academy – Academy Container Campaign Dubai UAE 2026 – Ongoing",
+      "start": "2026-01-02", "end": "2026-12-31",
+      "location": "Dubai, UAE",
+      "category": "Sports - Golf",
+      "status": "POSTPONED",
+      "region": "GCC", "lead": "DP World Lead",
+      "summary": "Year-long Tommy Fleetwood Academy container campaign based in Dubai.",
+      "classification": "Partnership Activation", "quarter": "Q1-Q4/2026",
+      "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0,
+      "leadership": "No", "agency": ""
+    },
+    {
+      "id": "recFREMANTLE",
+      "title": "Fremantle Dockers AFL Season Australia Various 2026 – Event Programme",
+      "start": "2026-03-14", "end": "2026-09-13",
+      "location": "Australia (Various)",
+      "category": "Sports - Regional",
+      "status": "IN DELIVERY/LIVE",
+      "region": "APAC", "lead": "DP World Lead",
+      "summary": "DP World event programme across the Fremantle Dockers AFL season 2026.",
+      "classification": "Sports Partnership", "quarter": "Q1-Q3/2026",
+      "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0,
+      "leadership": "No", "agency": ""
+    }
+  ],
+  "upcoming_7": [
+    { "id": "u1", "title": "DP World and Motus Trust Hand-over of Library and Resource Centre - Johannesburg 2026", "start": "2026-06-23", "end": "2026-06-23", "location": "Johannesburg, South Africa", "category": "Special Events - Customer Networking ", "status": "CONFIRMED", "region": "Africa", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u2", "title": "DP World UK Golf Day England 2026 – Golf Day", "start": "2026-06-23", "end": "2026-06-23", "location": "England, UK", "category": "Sports - Golf", "status": "CONFIRMED", "region": "EUR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u3", "title": "DP World Tour – US Open Southampton USA 2026 – Event Programme", "start": "2026-06-23", "end": "2026-06-29", "location": "Southampton, USA", "category": "Sports - Golf", "status": "CONFIRMED", "region": "AMR", "lead": "", "summary": "DP World Tour event programme at the 2026 US Open in Southampton, USA.", "quarter": "Q2/2026", "total_tasks": 5, "tasks_completed": 3, "tasks_pending": 2, "delayed_tasks": 0, "leadership": "Yes", "agency": "" },
+    { "id": "u4", "title": "FIFA World Cup 2026 - France vs Argentina - Dallas USA – Hospitality", "start": "2026-06-24", "end": "2026-06-24", "location": "Dallas, USA", "category": "Sports - Regional", "status": "CONFIRMED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u5", "title": "FIFA World Cup 2026 - Brazil vs Germany - Miami USA – Hospitality", "start": "2026-06-25", "end": "2026-06-25", "location": "Miami, USA", "category": "Sports - Regional", "status": "CONFIRMED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u6", "title": "McLaren – Formula 1 British Grand Prix Silverstone UK 2026 – Race Weekend", "start": "2026-07-03", "end": "2026-07-06", "location": "Silverstone, UK", "category": "Sports - McLaren", "status": "CONFIRMED", "region": "EUR", "lead": "", "summary": "McLaren Formula 1 race weekend at the British Grand Prix at Silverstone.", "quarter": "Q3/2026", "total_tasks": 8, "tasks_completed": 6, "tasks_pending": 2, "delayed_tasks": 0, "leadership": "Yes", "agency": "" },
+    { "id": "u7", "title": "SailGP – Canada Sail Grand Prix Halifax Canada 2026 – Race Weekend", "start": "2026-07-05", "end": "2026-07-06", "location": "Halifax, Canada", "category": "Sports - SailGP", "status": "CONFIRMED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u8", "title": "World Health Expo Bangkok WHX - Bangkok Thailand 2026 – Exhibition", "start": "2026-07-08", "end": "2026-07-10", "location": "Bangkok, Thailand", "category": "BEPP - Logistics - Health ", "status": "CONFIRMED", "region": "APAC", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" }
+  ],
+  "upcoming_30": [
+    { "id": "u9", "title": "McLaren – Formula 1 Hungarian Grand Prix Budapest 2026 – Race Weekend", "start": "2026-07-17", "end": "2026-07-20", "location": "Budapest, Hungary", "category": "Sports - McLaren", "status": "CONFIRMED", "region": "EUR", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u10", "title": "DP World Tour – Corales Puntcana Championship 2026 – Event Programme", "start": "2026-07-16", "end": "2026-07-20", "location": "Punta Cana, Dominican Republic", "category": "Sports - Golf", "status": "CONFIRMED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u11", "title": "Real AI for Real Supply Chains - Cape Town South Africa 2026 - Roundtable", "start": "2026-07-21", "end": "2026-07-21", "location": "Cape Town, South Africa", "category": "Special Events - Customer Networking ", "status": "CONFIRMED", "region": "Africa", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "Yes", "agency": "" },
+    { "id": "u12", "title": "SailGP – Mubadala New York Sail Grand Prix USA 2026 – Race Weekend", "start": "2026-07-25", "end": "2026-07-27", "location": "New York, USA", "category": "Sports - SailGP", "status": "CONFIRMED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "u13", "title": "Yamaha – Hungary MotoGP Balatonfokajar Hungary 2026 – Race Weekend", "start": "2026-07-11", "end": "2026-07-13", "location": "Balatonfokajar, Hungary", "category": "Sports - Yamaha", "status": "CONFIRMED", "region": "EUR", "lead": "", "summary": "", "quarter": "Q3/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" }
+  ],
+  "recent": [
+    { "id": "r1", "title": "DP World Tour – KLM Open Amsterdam Netherlands 2026 – Event Programme", "start": "2026-06-19", "end": "2026-06-22", "location": "Amsterdam, Netherlands", "category": "Sports - Golf", "status": "POST SHOW REPORT COMPLETED", "region": "EUR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 4, "tasks_completed": 4, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "r2", "title": "FIFA World Cup 2026 Brazil vs Morocco - New York/New Jersey USA – Hospitality", "start": "2026-06-18", "end": "2026-06-18", "location": "New York/New Jersey, USA", "category": "Sports - Regional", "status": "EVENT COMPLETED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "r3", "title": "FIFA World Cup 2026 - France vs Senegal - New York/New Jersey USA – Hospitality", "start": "2026-06-17", "end": "2026-06-17", "location": "New York/New Jersey, USA", "category": "Sports - Regional", "status": "EVENT COMPLETED", "region": "AMR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 0, "tasks_completed": 0, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" },
+    { "id": "r4", "title": "McLaren – Formula 1 Spanish Grand Prix Barcelona 2026 – Race Weekend", "start": "2026-06-19", "end": "2026-06-22", "location": "Barcelona, Spain", "category": "Sports - McLaren", "status": "EVENT COMPLETED", "region": "EUR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 10, "tasks_completed": 10, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "Yes", "agency": "" },
+    { "id": "r5", "title": "DP World Tour – Austrian Alpine Open Austria 2026 – Event Programme", "start": "2026-06-17", "end": "2026-06-22", "location": "Austria", "category": "Sports - Golf", "status": "POST SHOW REPORT COMPLETED", "region": "EUR", "lead": "", "summary": "", "quarter": "Q2/2026", "total_tasks": 3, "tasks_completed": 3, "tasks_pending": 0, "delayed_tasks": 0, "leadership": "No", "agency": "" }
+  ]
+};
+
+// ── STATE ──────────────────────────────────────────────────────────────────────
+let currentFilter = 'all';
+let currentTab = 'live';
+let selectedEventId = null;
+
+// ── CLOCK ─────────────────────────────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  const gst = new Date(now.getTime() + (4 * 60 * 60 * 1000));
+  const h = gst.getUTCHours().toString().padStart(2,'0');
+  const m = gst.getUTCMinutes().toString().padStart(2,'0');
+  const s = gst.getUTCSeconds().toString().padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}:${s} GST`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Set data date
+document.getElementById('data-date').textContent = DATA.generated_at;
+
+// ── HELPERS ──────────────────────────────────────────────────────────────────
+function matchesFilter(e) {
+  if (currentFilter === 'all') return true;
+  if (currentFilter === 'BEPP') return e.category.startsWith('BEPP');
+  if (currentFilter === 'Internal') return e.category.toLowerCase().includes('internal');
+  return e.category === currentFilter;
+}
+
+function daysUntil(dateStr) {
+  const d = new Date(dateStr);
+  const t = new Date(DATA.generated_at);
+  return Math.ceil((d - t) / 86400000);
+}
+
+function daysSince(dateStr) {
+  const d = new Date(DATA.generated_at);
+  const t = new Date(dateStr);
+  return Math.ceil((d - t) / 86400000);
+}
+
+function eventProgress(start, end) {
+  const s = new Date(start).getTime();
+  const e = new Date(end).getTime();
+  const n = new Date(DATA.generated_at).getTime();
+  if (e === s) return 100;
+  return Math.min(100, Math.max(0, Math.round((n - s) / (e - s) * 100)));
+}
+
+function catShort(cat) {
+  return cat
+    .replace('Sports - ', '')
+    .replace('BEPP - Logistics - ', 'BEPP: ')
+    .replace('BEPP - ', 'BEPP: ')
+    .replace('Special Events - ', '')
+    .replace('Regional Internal Events', 'Regional Internal')
+    .replace('HO Internal Events', 'HO Internal')
+    .replace('Pillar Internal Events', 'Pillar Internal');
+}
+
+// ── TICKER ───────────────────────────────────────────────────────────────────
+function buildTicker() {
+  const items = [
+    ...DATA.live.map(e => `<span class="ticker-item"><span class="ticker-dot">●</span><span class="ticker-live">LIVE</span> ${e.title} — ${e.location}</span>`),
+    ...DATA.upcoming_7.map(e => `<span class="ticker-item"><span class="ticker-dot">▲</span><span class="ticker-upcoming">IN ${daysUntil(e.start)}D</span> ${e.title} — ${e.start}</span>`),
+    ...DATA.recent.map(e => `<span class="ticker-item"><span class="ticker-dot">◀</span><span class="ticker-ended">ENDED</span> ${e.title}</span>`)
+  ];
+  const content = items.join('') + items.join('');
+  document.getElementById('ticker').innerHTML = content;
+}
+
+// ── FILTER ────────────────────────────────────────────────────────────────────
+function setFilter(f, btn) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  render();
+}
+
+function setTab(t, btn) {
+  currentTab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  render();
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function getTabData() {
+  let pool;
+  if (currentTab === 'live') pool = DATA.live;
+  else if (currentTab === 'upcoming7') pool = DATA.upcoming_7;
+  else if (currentTab === 'upcoming30') pool = [...DATA.upcoming_7, ...DATA.upcoming_30];
+  else pool = DATA.recent;
+  return pool.filter(matchesFilter);
+}
+
+function render() {
+  const tabEvents = getTabData();
+
+  document.getElementById('kpi-live').textContent = DATA.live.filter(matchesFilter).length;
+  document.getElementById('kpi-7').textContent = DATA.upcoming_7.filter(matchesFilter).length;
+  document.getElementById('kpi-30').textContent = [...DATA.upcoming_7,...DATA.upcoming_30].filter(matchesFilter).length;
+  document.getElementById('kpi-recent').textContent = DATA.recent.filter(matchesFilter).length;
+  const total = [...DATA.live,...DATA.upcoming_7,...DATA.upcoming_30,...DATA.recent].filter(matchesFilter).length;
+  document.getElementById('kpi-total').textContent = total;
+  document.getElementById('feed-count').textContent = `${tabEvents.length} events`;
+
+  const list = document.getElementById('event-list');
+  if (tabEvents.length === 0) {
+    list.innerHTML = '<div class="empty-state">No events match current filter</div>';
+  } else {
+    list.innerHTML = tabEvents.map(e => {
+      const isLive = currentTab === 'live';
+      const isRecent = currentTab === 'recent';
+      const dotClass = isLive ? 'live' : isRecent ? 'recent' : 'upcoming';
+      const tagClass = isLive ? 'tag-status-live' : isRecent ? 'tag-status-recent' : 'tag-status-upcoming';
+      const statusLabel = isLive ? 'LIVE' : isRecent ? `ENDED ${daysSince(e.end)}D AGO` : `IN ${daysUntil(e.start)}D`;
+      const prog = isLive ? eventProgress(e.start, e.end) : null;
+      const selected = selectedEventId === e.id ? 'selected' : '';
+
+      return `
+        <div class="event-row ${selected}" onclick="selectEvent('${e.id}')">
+          <div class="event-row-top">
+            <div class="status-dot ${dotClass}"></div>
+            <div class="event-title">${e.title}</div>
+            <div class="event-dates">${e.start}${e.end !== e.start ? '<br>→ ' + e.end : ''}</div>
+          </div>
+          <div class="event-meta">
+            <span class="tag tag-cat">${catShort(e.category)}</span>
+            <span class="tag tag-region">${e.region}</span>
+            <span class="tag ${tagClass}">${statusLabel}</span>
+            ${e.leadership === 'Yes' ? '<span class="tag" style="background:#2a1a0a;color:#cc8800;">LEADERSHIP</span>' : ''}
+          </div>
+          ${prog !== null ? `
+          <div class="progress-bar-wrap">
+            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${prog}%"></div></div>
+            <div class="progress-label"><span>${e.start}</span><span>${prog}% elapsed</span><span>${e.end}</span></div>
+          </div>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  renderCategories();
+}
+
+function selectEvent(id) {
+  selectedEventId = id;
+  render();
+  const all = [...DATA.live,...DATA.upcoming_7,...DATA.upcoming_30,...DATA.recent];
+  const e = all.find(x => x.id === id);
+  if (!e) return;
+
+  const statusChip = e.status.includes('LIVE') ? 'chip-live' :
+    e.status.includes('COMPLETED') ? 'chip-completed' : 'chip-confirmed';
+  const taskPct = e.total_tasks > 0 ? Math.round(e.tasks_completed / e.total_tasks * 100) : null;
+
+  document.getElementById('detail-body').innerHTML = `
+    <div class="detail-event-name">${e.title}</div>
+    <div class="detail-row"><div class="detail-key">Status</div><div class="detail-val"><span class="status-chip ${statusChip}">${e.status}</span></div></div>
+    <div class="detail-row"><div class="detail-key">Dates</div><div class="detail-val">${e.start}${e.end !== e.start ? ' → ' + e.end : ''}</div></div>
+    <div class="detail-row"><div class="detail-key">Location</div><div class="detail-val">${e.location || '—'}</div></div>
+    <div class="detail-row"><div class="detail-key">Category</div><div class="detail-val">${e.category}</div></div>
+    <div class="detail-row"><div class="detail-key">Region</div><div class="detail-val">${e.region || '—'}</div></div>
+    <div class="detail-row"><div class="detail-key">Quarter</div><div class="detail-val">${e.quarter || '—'}</div></div>
+    <div class="detail-row"><div class="detail-key">Lead</div><div class="detail-val">${e.lead || '—'}</div></div>
+    <div class="detail-row"><div class="detail-key">Leadership Attending</div><div class="detail-val" style="color:${e.leadership==='Yes'?'#cc8800':'#5a7a98'}">${e.leadership}</div></div>
+    ${e.total_tasks > 0 ? `
+    <div class="detail-row"><div class="detail-key">Tasks</div><div class="detail-val">${e.tasks_completed}/${e.total_tasks} complete${taskPct!==null?' ('+taskPct+'%)':''}</div></div>
+    ${e.delayed_tasks > 0 ? `<div class="detail-row"><div class="detail-key">Delayed Tasks</div><div class="detail-val" style="color:#ff6655">${e.delayed_tasks}</div></div>` : ''}
+    ` : ''}
+    ${e.summary ? `<div class="detail-summary">${e.summary.substring(0, 250)}${e.summary.length > 250 ? '…' : ''}</div>` : ''}
+  `;
+}
+
+function renderCategories() {
+  const all = [...DATA.live,...DATA.upcoming_7,...DATA.upcoming_30].filter(matchesFilter);
+  const counts = {};
+  all.forEach(e => { counts[e.category] = (counts[e.category]||0) + 1; });
+  const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  const max = sorted[0]?.[1] || 1;
+
+  document.getElementById('cat-list').innerHTML = sorted.map(([cat, count]) => `
+    <div class="cat-row">
+      <div class="cat-name">${catShort(cat)}</div>
+      <div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${Math.round(count/max*100)}%"></div></div>
+      <div class="cat-count">${count}</div>
+    </div>
+  `).join('');
+  document.getElementById('cat-scope').textContent = `${all.length} events`;
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+buildTicker();
+render();
+</script>
+</body>
+</html>
