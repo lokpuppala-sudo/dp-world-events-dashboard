@@ -341,12 +341,19 @@
 <!-- FOOTER -->
 <div class="refresh-bar">
   <span>Data as of <strong id="data-date" style="color:#5a7a98">—</strong> · Group Partnerships and Events · Airtable</span>
-  <button class="refresh-btn" onclick="location.reload()">↻ Refresh</button>
+  <button class="refresh-btn" onclick="refreshData()">↻ Refresh</button>
 </div>
 
 <script>
+// ── CONFIG ────────────────────────────────────────────────────────────────────
+const AIRTABLE_CONFIG = {
+  baseId: 'app1jhQkhElUPClFm',
+  tableId: 'tblFXpSOrEWAYnf9h',
+  token: 'AIRTABLE_TOKEN_ENV_VAR'
+};
+
 // ── DATA ──────────────────────────────────────────────────────────────────────
-const DATA = {
+let DATA = {
   "generated_at": "2026-07-27",
   "live": [
     {
@@ -601,9 +608,97 @@ function renderCategories() {
   document.getElementById('cat-scope').textContent = `${all.length} events`;
 }
 
+// ── FETCH DATA FROM AIRTABLE ──────────────────────────────────────────────────
+async function fetchAirtableData() {
+  try {
+    const url = `https://api.airtable.com/v2/bases/${AIRTABLE_CONFIG.baseId}/tables/${AIRTABLE_CONFIG.tableId}/records`;
+    const response = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${AIRTABLE_CONFIG.token}` }
+    });
+
+    if (!response.ok) throw new Error(`API error: ${response.status}`);
+
+    const json = await response.json();
+    return json.records || [];
+  } catch (error) {
+    console.error('Failed to fetch Airtable data:', error);
+    return [];
+  }
+}
+
+function normalizeAirtableData(records) {
+  const now = new Date();
+  const today = now.toISOString().split('T')[0];
+
+  const events = records.map(r => {
+    const f = r.fields;
+    return {
+      id: r.id,
+      title: f['Event Title'] || 'Untitled',
+      start: f['Start Date'] || today,
+      end: f['End Date'] || f['Start Date'] || today,
+      location: f['Location(City, Country, Venue)'] || '',
+      category: (f['Category']?.[0]) || 'Uncategorized',
+      region: (f['Region (Region Leading the Event)']?.[0]) || 'Unknown',
+      status: f['Status'] || 'CONFIRMED',
+      summary: f['Summary (Brief About the Event)'] || '',
+      lead: f['Pillar / Regional Project Lead']?.[0]?.name || '',
+      leadership: f['Leadership from DP World attending'] === 'Yes' ? 'Yes' : 'No',
+      total_tasks: f['Total Tasks']?.[0] || 0,
+      tasks_completed: f["Task's Completed"] || 0,
+      tasks_pending: f["Task's Pending"] || 0,
+      delayed_tasks: f["Delayed Task's"] || 0,
+      quarter: f['Quarter'] || 'Q2/2026',
+      classification: f['Event Classification'] || ''
+    };
+  });
+
+  // Organize by date ranges
+  const live = [], upcoming_7 = [], upcoming_30 = [], recent = [];
+
+  events.forEach(e => {
+    const startDays = Math.ceil((new Date(e.start) - new Date(today)) / 86400000);
+    const endDays = Math.ceil((new Date(e.end) - new Date(today)) / 86400000);
+
+    if (endDays >= 0 && startDays <= 0) {
+      live.push(e);
+    } else if (startDays <= 7) {
+      upcoming_7.push(e);
+    } else if (startDays <= 30) {
+      upcoming_30.push(e);
+    } else if (endDays >= -7) {
+      recent.push(e);
+    }
+  });
+
+  return {
+    generated_at: today,
+    live, upcoming_7, upcoming_30, recent
+  };
+}
+
+async function refreshData() {
+  const btn = document.querySelector('.refresh-btn');
+  btn.disabled = true;
+  btn.textContent = '↻ Refreshing...';
+
+  const records = await fetchAirtableData();
+  const organized = normalizeAirtableData(records);
+  DATA = organized;
+
+  document.getElementById('data-date').textContent = new Date().toLocaleString('en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+  });
+
+  buildTicker();
+  render();
+
+  btn.disabled = false;
+  btn.textContent = '↻ Refresh';
+}
+
 // ── INIT ──────────────────────────────────────────────────────────────────────
-buildTicker();
-render();
+refreshData();
 </script>
 </body>
 </html>
