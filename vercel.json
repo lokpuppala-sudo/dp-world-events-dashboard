@@ -1,0 +1,20 @@
+{
+  "name": "dp-world-events-dashboard",
+  "version": 2,
+  "public": false,
+  "builds": [
+    {
+      "src": "server.js",
+      "use": "@vercel/node"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "server.js"
+    }
+  ],
+  "env": {
+    "AIRTABLE_TOKEN": "@airtable_token"
+  }
+}
