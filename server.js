@@ -9,8 +9,13 @@ const PORT = process.env.PORT || 3000;
 const AIRTABLE_CONFIG = {
   baseId: 'app1jhQkhElUPClFm',
   tableId: 'tblFXpSOrEWAYnf9h',
-  token: process.env.AIRTABLE_TOKEN || 'AIRTABLE_TOKEN_ENV_VAR'
+  token: process.env.AIRTABLE_TOKEN
 };
+
+if (!AIRTABLE_CONFIG.token) {
+  console.error('ERROR: AIRTABLE_TOKEN environment variable is required');
+  process.exit(1);
+}
 
 app.use(cors());
 app.use(express.json());

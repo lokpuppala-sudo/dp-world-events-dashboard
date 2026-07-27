@@ -346,11 +346,11 @@
 
 <script>
 // ── CONFIG ────────────────────────────────────────────────────────────────────
-const AIRTABLE_CONFIG = {
-  baseId: 'app1jhQkhElUPClFm',
-  tableId: 'tblFXpSOrEWAYnf9h',
-  token: 'AIRTABLE_TOKEN_ENV_VAR'
-};
+// For local development: use backend server running on port 3000
+// For production: update to your deployed backend URL
+const API_ENDPOINT = process.env.NODE_ENV === 'production'
+  ? 'https://your-backend-domain.com/api/events'
+  : 'http://localhost:3000/api/events';
 
 // ── DATA ──────────────────────────────────────────────────────────────────────
 let DATA = {
@@ -611,17 +611,24 @@ function renderCategories() {
 // ── FETCH DATA FROM AIRTABLE ──────────────────────────────────────────────────
 async function fetchAirtableData() {
   try {
-    const url = `https://api.airtable.com/v2/bases/${AIRTABLE_CONFIG.baseId}/tables/${AIRTABLE_CONFIG.tableId}/records`;
-    const response = await fetch(url, {
-      headers: { 'Authorization': `Bearer ${AIRTABLE_CONFIG.token}` }
-    });
+    // Check if API endpoint is configured for local development
+    let endpoint = 'http://localhost:3000/api/events';
+
+    // Detect if running in production (GitHub Pages)
+    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      // For production, you need to update this to your actual backend URL
+      endpoint = 'https://your-backend-domain.com/api/events';
+    }
+
+    const response = await fetch(endpoint);
 
     if (!response.ok) throw new Error(`API error: ${response.status}`);
 
     const json = await response.json();
     return json.records || [];
   } catch (error) {
-    console.error('Failed to fetch Airtable data:', error);
+    console.error('Failed to fetch data from backend:', error);
+    console.warn('Ensure backend server is running at http://localhost:3000 or update API_ENDPOINT');
     return [];
   }
 }
