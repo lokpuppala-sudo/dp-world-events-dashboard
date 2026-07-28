@@ -346,11 +346,10 @@
 
 <script>
 // ── CONFIG ────────────────────────────────────────────────────────────────────
-// For local development: use backend server running on port 3000
-// For production: update to your deployed backend URL
-const API_ENDPOINT = process.env.NODE_ENV === 'production'
-  ? 'https://your-backend-domain.com/api/events'
-  : 'http://localhost:3000/api/events';
+// Frontend-only: No backend required. Data comes from:
+// 1. Embedded mock data (17 events, always available)
+// 2. Injected live data via Claude Code MCP
+// (Legacy API_ENDPOINT removed - see README for backend setup if needed)
 
 // ── DATA ──────────────────────────────────────────────────────────────────────
 let DATA = {
