@@ -608,28 +608,35 @@ function renderCategories() {
   document.getElementById('cat-scope').textContent = `${all.length} events`;
 }
 
-// ── FETCH DATA FROM AIRTABLE ──────────────────────────────────────────────────
+// ── FETCH DATA FROM AIRTABLE ─────────────────────────────────────────────────
+// Frontend-only: Uses mock data by default
+// For live data in Claude Code: Use the /fetch-live-data command to populate
 async function fetchAirtableData() {
   try {
-    // Check if API endpoint is configured for local development
-    let endpoint = 'http://localhost:3000/api/events';
-
-    // Detect if running in production (GitHub Pages)
-    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      // For production, you need to update this to your actual backend URL
-      endpoint = 'https://your-backend-domain.com/api/events';
+    // Check if Claude Code injected live data
+    if (window.__AIRTABLE_DATA__) {
+      console.info('Using injected Airtable data from Claude Code');
+      return window.__AIRTABLE_DATA__.records;
     }
 
-    const response = await fetch(endpoint);
+    // Check for localStorage cache from Claude Code fetch
+    const cached = localStorage.getItem('airtable_events_cache');
+    if (cached) {
+      const data = JSON.parse(cached);
+      if (Date.now() - data.timestamp < 300000) { // 5 min cache
+        console.info(`Using cached Airtable data (${data.records.length} events)`);
+        return data.records;
+      }
+    }
 
-    if (!response.ok) throw new Error(`API error: ${response.status}`);
-
-    const json = await response.json();
-    return json.records || [];
+    console.warn('No live Airtable data available');
+    console.info('To fetch live data: Run /fetch-live-data in Claude Code');
+    console.warn('Using embedded mock data as fallback');
+    return null;
   } catch (error) {
-    console.error('Failed to fetch data from backend:', error);
-    console.warn('Ensure backend server is running at http://localhost:3000 or update API_ENDPOINT');
-    return [];
+    console.warn('Failed to load cached data:', error.message);
+    console.warn('Using embedded mock data as fallback');
+    return null;
   }
 }
 
@@ -638,27 +645,62 @@ function normalizeAirtableData(records) {
   const today = now.toISOString().split('T')[0];
 
   const events = records.map(r => {
-    const f = r.fields;
+    // Handle both backend format (r.fields) and MCP format (r.cellValuesByFieldId)
+    const f = r.fields || r.cellValuesByFieldId || {};
+
+    // Extract field values handling both formats
+    const getField = (key) => {
+      const val = f[key];
+      if (!val) return undefined;
+      // MCP returns objects/arrays, backend returns raw values
+      if (typeof val === 'object' && val.name !== undefined) return val.name; // MCP select
+      if (Array.isArray(val) && val[0]?.name !== undefined) return val[0].name; // MCP multiselect
+      if (Array.isArray(val) && val[0]?.name !== undefined) return val[0].name;
+      return val;
+    };
+
     return {
       id: r.id,
-      title: f['Event Title'] || 'Untitled',
-      start: f['Start Date'] || today,
-      end: f['End Date'] || f['Start Date'] || today,
-      location: f['Location(City, Country, Venue)'] || '',
-      category: (f['Category']?.[0]) || 'Uncategorized',
-      region: (f['Region (Region Leading the Event)']?.[0]) || 'Unknown',
-      status: f['Status'] || 'CONFIRMED',
-      summary: f['Summary (Brief About the Event)'] || '',
-      lead: f['Pillar / Regional Project Lead']?.[0]?.name || '',
-      leadership: f['Leadership from DP World attending'] === 'Yes' ? 'Yes' : 'No',
-      total_tasks: f['Total Tasks']?.[0] || 0,
-      tasks_completed: f["Task's Completed"] || 0,
-      tasks_pending: f["Task's Pending"] || 0,
-      delayed_tasks: f["Delayed Task's"] || 0,
-      quarter: f['Quarter'] || 'Q2/2026',
-      classification: f['Event Classification'] || ''
+      title: getField('fld7BN8bPl3PSFScD') || f['Event Title'] || 'Untitled',
+      start: getField('fldPTEWSqS3kjxrxx') || f['Start Date'] || today,
+      end: getField('fldvfxrJdBQUDiHvL') || f['End Date'] || f['Start Date'] || today,
+      location: getField('fldB5US9AFuM1b7A7') || f['Location(City, Country, Venue)'] || '',
+      category: getCategory(f) || 'Uncategorized',
+      region: getRegion(f) || 'Unknown',
+      status: getField('fld324EoY2Whep7w9') || f['Status'] || 'CONFIRMED',
+      summary: getField('fldDOJMSwCqxx9CB5') || f['Summary (Brief About the Event)'] || '',
+      lead: getLead(f) || '',
+      leadership: (getField('fldyEcHZefsk4gi2m') || f['Leadership from DP World attending']) === 'Yes' ? 'Yes' : 'No',
+      total_tasks: getField('fldCfQtJftRLcJzl1') || f['Total Tasks']?.[0] || 0,
+      tasks_completed: getField('fldb8Z7OzzhxwvhJv') || f["Task's Completed"] || 0,
+      tasks_pending: getField('fldLBYcKO5wcEpfVo') || f["Task's Pending"] || 0,
+      delayed_tasks: getField('fldXV2PqY3CgFUqtZ') || f["Delayed Task's"] || 0,
+      quarter: getField('fldH1nONRHiAG4Ysq') || f['Quarter'] || 'Q2/2026',
+      classification: getField('fldCjkyV8lGc5rR8X') || f['Event Classification'] || ''
     };
   });
+
+  // Helper to extract category from MCP multiselect format
+  function getCategory(f) {
+    const cat = f['flddLDFhnrKMJpUHZ'] || f['Category'];
+    if (Array.isArray(cat)) return cat[0]?.name || cat[0];
+    return cat;
+  }
+
+  // Helper to extract region from MCP multiselect format
+  function getRegion(f) {
+    const reg = f['fld1Iwx37Fk3drDVH'] || f['Region (Region Leading the Event)'];
+    if (Array.isArray(reg)) return reg[0]?.name || reg[0];
+    return reg;
+  }
+
+  // Helper to extract lead from MCP collaborator format
+  function getLead(f) {
+    const lead = f['fldk9UeyXLU4wvPE0'] || f['Pillar / Regional Project Lead'];
+    if (Array.isArray(lead) && lead[0]?.name) return lead[0].name;
+    if (typeof lead === 'object' && lead.name) return lead.name;
+    return '';
+  }
 
   // Organize by date ranges
   const live = [], upcoming_7 = [], upcoming_30 = [], recent = [];
@@ -690,8 +732,16 @@ async function refreshData() {
   btn.textContent = '↻ Refreshing...';
 
   const records = await fetchAirtableData();
-  const organized = normalizeAirtableData(records);
-  DATA = organized;
+
+  if (records && records.length > 0) {
+    // Use live Airtable data if available
+    const organized = normalizeAirtableData(records);
+    DATA = organized;
+  } else if (records === null) {
+    // API failed, use embedded mock data
+    console.info('Using embedded mock data');
+  }
+  // If records is empty array [], use current DATA (don't overwrite)
 
   document.getElementById('data-date').textContent = new Date().toLocaleString('en-US', {
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
